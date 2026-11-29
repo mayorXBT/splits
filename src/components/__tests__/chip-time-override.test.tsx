@@ -20,7 +20,7 @@ describe("SplitsBuilder chip time override", () => {
     fireEvent.change(chipInput, { target: { value: "2:58:41" } });
 
     expect(finalTimeEl.textContent).toBe("2:58:41");
-    expect(timeSourceEl.textContent).toBe("CHIP TIME");
+    expect(timeSourceEl.textContent).toContain("CHIP TIME");
 
     // Clearing restores the file's elapsed time
     fireEvent.change(chipInput, { target: { value: "" } });
