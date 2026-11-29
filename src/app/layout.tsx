@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
-import { Barlow_Condensed, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Archivo, Barlow_Condensed, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-ui-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const archivo = Archivo({
+  variable: "--font-poster-grotesque",
+  subsets: ["latin"],
+  weight: ["700", "800", "900"],
 });
 
 const barlowCondensed = Barlow_Condensed({
@@ -30,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${barlowCondensed.variable} ${ibmPlexMono.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${archivo.variable} ${barlowCondensed.variable} ${ibmPlexMono.variable} h-full antialiased`}
     >
       <body className="min-h-[100dvh] bg-[#F5F2EB] text-stone-900 flex flex-col font-sans">
         {children}

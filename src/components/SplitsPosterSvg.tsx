@@ -120,6 +120,8 @@ export function SplitsPosterSvg({
 
   const displayFont =
     "var(--font-poster-display), 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif";
+  const grotesqueFont =
+    "var(--font-poster-grotesque), 'Archivo', 'Helvetica Neue', Arial, sans-serif";
   const sansFont =
     "var(--font-ui-sans), 'Plus Jakarta Sans', system-ui, sans-serif";
   const monoFont =
@@ -359,12 +361,12 @@ export function SplitsPosterSvg({
           {/* BIG TOP-LEFT FINISH TIME */}
           <text
             x={padX}
-            y={178}
+            y={176}
             fill={theme.ink}
-            fontFamily={displayFont}
-            fontSize="136"
+            fontFamily={grotesqueFont}
+            fontSize="112"
             fontWeight="800"
-            letterSpacing="-1"
+            letterSpacing="-4.5"
             data-testid="poster-final-time"
           >
             {finalTimeLabel}
@@ -677,13 +679,13 @@ export function SplitsPosterSvg({
           {/* RIGHT: FINISH TIME + BADGE */}
           <text
             x={vbWidth - padX}
-            y={170}
+            y={168}
             textAnchor="end"
             fill={theme.ink}
-            fontFamily={displayFont}
-            fontSize="76"
+            fontFamily={grotesqueFont}
+            fontSize="68"
             fontWeight="800"
-            letterSpacing="0.5"
+            letterSpacing="-2.5"
             data-testid="poster-final-time"
           >
             {finalTimeLabel}
