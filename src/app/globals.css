@@ -11,6 +11,7 @@
   --font-sans: var(--font-ui-sans), system-ui, sans-serif;
   --font-mono: var(--font-poster-mono), ui-monospace, monospace;
   --font-display: var(--font-poster-display), Impact, sans-serif;
+  --font-grotesque: var(--font-poster-grotesque), system-ui, sans-serif;
 }
 
 body {
