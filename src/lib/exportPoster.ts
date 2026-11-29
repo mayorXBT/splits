@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { inlinePosterFonts } from "./embedFonts";
 import type { PosterSize } from "./types";
 
 function slugifyFileName(value: string): string {
@@ -12,7 +13,7 @@ function slugifyFileName(value: string): string {
 }
 
 /**
- * Clones the live poster SVG, embeds computed font-family rules, and rasterizes
+ * Clones the live poster SVG, embeds its web fonts as data URLs, and rasterizes
  * it onto an offscreen canvas at exact 300 DPI dimensions for print output.
  */
 async function renderSvgToCanvas(
@@ -29,6 +30,10 @@ async function renderSvgToCanvas(
   if (typeof document !== "undefined" && "fonts" in document) {
     await document.fonts.ready;
   }
+
+  // The serialized SVG is drawn as a standalone image, which can't see the page's
+  // CSS variables or web fonts. Resolve the families and embed the fonts.
+  await inlinePosterFonts(clone);
 
   const serializer = new XMLSerializer();
   const svgString = serializer.serializeToString(clone);

@@ -18,14 +18,14 @@ Drop a race activity export (`.fit`, `.tcx`, `.gpx`, or a Garmin Connect `.zip`)
 2. **Race Details** — Auto-detects race date, total distance, and race city/coordinates from GPS data; race name, date, and location remain fully editable.
 3. **Runner Name** — Updates the athlete display line on the poster in real time.
 4. **Finish Time & Timing Basis** — Defaults to the file's **elapsed time**, lets you switch between **Elapsed Time** and **Moving Time** (clearly labelled on the poster along with pause count/duration), and supports an optional **Chip Time (`h:mm:ss`)** override.
-5. **Design & Units** — Choose from 6 original archival paper/ink themes, switch between **mile (`mi`)** and **kilometer (`km`)** splits, and toggle an optional traced **GPS course line**.
-6. **Print Size & Export** — Preview at exact physical aspect ratios and download print-ready files for **A3**, **A2**, **18 × 24 in**, and **24 × 36 in** as **300 DPI PNG** or **PDF**. Includes a collapsible **Inspect splits table** to cross-check every split against Strava.
+5. **Design & Units** — Pick the **Skyline** (vertical halftone bars) or **Splits** (horizontal bars) layout, choose from 10 light and dark themes or your own paper/ink/accent colors, switch between **mile (`mi`)** and **kilometer (`km`)** splits, and toggle paper texture, split paces, fastest-split highlight, and an optional traced **GPS course line**.
+6. **Print Size & Export** — Preview at exact physical aspect ratios and download print-ready files for **A3**, **A2**, **18 × 24 in**, and **24 × 36 in** as **300 DPI PNG** or **PDF**. A **Splits table** view above the preview lets you cross-check every split against Strava.
 
 ### Poster Design & Print Specifications
 - **Vector SVG composition** (`SplitsPosterSvg`) with an original 45° halftone dot screen pattern and subtle fractal paper grain overlay—scales cleanly to 300 DPI without bitmap artifacts.
 - **Pace bar chart**: Each full split (plus any final partial split, e.g. `0.2 mi`) rendered as a horizontal bar with an average-pace guide line, fastest-split highlight, and halfway divider.
 - **Telemetry footer**: Average pace, fastest/slowest split, 1st vs. 2nd half times, and negative/positive/even split delta.
-- **Commercial-use fonts**: `Barlow Condensed`, `IBM Plex Mono`, and `Plus Jakarta Sans` via `next/font/google`.
+- **Commercial-use fonts**: `Archivo` (finish time), `Barlow Condensed`, `IBM Plex Mono`, and `Plus Jakarta Sans` via `next/font/google`. Exports inline these fonts into the SVG before rasterizing, so PNG/PDF files match the live preview.
 
 | Size | Dimensions | 300 DPI PNG Resolution |
 | :--- | :--- | :--- |
@@ -35,8 +35,22 @@ Drop a race activity export (`.fit`, `.tcx`, `.gpx`, or a Garmin Connect `.zip`)
 | **24 × 36 in** | 610 × 914 mm | 7200 × 10800 px |
 
 ### Color Themes
-| Theme | Paper | Ink | Accent |
-| :--- | :--- | :--- | :--- |
+| Theme | Mode | Paper | Ink | Accent |
+| :--- | :--- | :--- | :--- | :--- |
+| **Amber Press** | Light | `#EFECE2` | `#1A1815` | `#1E4FD0` |
+| **Cinder Red** | Light | `#F4F0E8` | `#191514` | `#1E4FD0` |
+| **Pine Stock** | Light | `#F3EFE6` | `#17231C` | `#EE4722` |
+| **Cobalt Paper** | Light | `#E8E2D6` | `#14275C` | `#F04322` |
+| **Ice Ink** | Light | `#E0E8F8` | `#152340` | `#F04322` |
+| **Oxblood Rag** | Light | `#EEE9DF` | `#261313` | `#1E4FD0` |
+| **Forest Night** | Dark | `#17201A` | `#F2EFE6` | `#EE4722` |
+| **Cobalt Night** | Dark | `#1B46C2` | `#F4F1E8` | `#F0A443` |
+| **Oxblood Night** | Dark | `#6E1815` | `#F4EFE6` | `#F0A443` |
+| **Obsidian Gold** | Dark | `#141413` | `#F3EFE6` | `#F04322` |
+
+Prefer your own? **Your own colors** lets you pick paper stock, bar ink, and accent swatches (or shuffle them).
+
+--- | :--- | :--- | :--- |
 | **Archival Press** | `#EFE8D8` | `#161513` | `#C84226` |
 | **Track Cinder** | `#F4EDE1` | `#1E1412` | `#B8291E` |
 | **Blueprint Ink** | `#ECEBE4` | `#10213A` | `#1F55A4` |
@@ -144,4 +158,4 @@ The test suite (`npm test`) covers:
 ## Roadmap
 
 - Physical museum-grade giclée print & framing fulfillment (placeholder currently shown in the export panel).
-- Additional chart layouts and custom color-picker options.
+- Additional chart layouts.
