@@ -4,6 +4,11 @@ import React, { useId } from "react";
 import { buildCourseSvgPath } from "@/lib/geo";
 import { POSTER_SIZES, resolveEffectiveTheme } from "@/lib/posterConfig";
 import {
+  estimateTextWidth,
+  fitHeadlineFontSize,
+  FINISH_TIME_EM_PER_CHAR,
+} from "@/lib/posterLayout";
+import {
   formatDuration,
   formatPace,
   formatSignedDelta,
@@ -71,6 +76,14 @@ export function SplitsPosterSvg({
     finalTimeSec > 0
       ? formatDuration(finalTimeSec, finalTimeSec >= 3600)
       : "--:--:--";
+
+  // Splits layout: the headline shares its row with the right-aligned finish time,
+  // so size it to the space left of the time instead of a fixed size.
+  const splitsFinishTimeWidth = estimateTextWidth(finalTimeLabel, 68, FINISH_TIME_EM_PER_CHAR);
+  const splitsHeadlineFontSize = fitHeadlineFontSize(
+    displayHeadline.toUpperCase(),
+    contentW - splitsFinishTimeWidth - 36,
+  );
 
   const timeSourceBadge =
     chipTimeSec !== null
@@ -659,7 +672,7 @@ export function SplitsPosterSvg({
             y={170}
             fill={theme.ink}
             fontFamily={displayFont}
-            fontSize={displayHeadline.length > 18 ? "66" : "80"}
+            fontSize={splitsHeadlineFontSize}
             fontWeight="800"
             letterSpacing="1"
           >
