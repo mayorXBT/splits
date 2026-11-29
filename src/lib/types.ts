@@ -2,6 +2,7 @@ export type SourceFormat = "fit" | "tcx" | "gpx";
 export type DistanceSource = "device" | "gps";
 export type SplitUnit = "mi" | "km";
 export type TimeMode = "elapsed" | "moving";
+export type PosterStyleId = "skyline" | "splits";
 
 export interface TrackPoint {
   timestampMs: number | null;
@@ -79,31 +80,43 @@ export interface SplitsSummary {
 }
 
 export type PosterThemeId =
-  | "newsprint"
-  | "vermilion"
-  | "cobalt"
-  | "forest"
-  | "slate"
-  | "ochre";
+  | "amber-press"
+  | "cinder-red"
+  | "pine-stock"
+  | "cobalt-paper"
+  | "ice-ink"
+  | "oxblood-rag"
+  | "forest-night"
+  | "cobalt-night"
+  | "oxblood-night"
+  | "obsidian-gold";
 
 export type PosterSizeId = "a3" | "a2" | "18x24" | "24x36";
 
 export interface PosterTheme {
   id: PosterThemeId;
+  group: "light" | "dark";
   name: string;
-  tagline: string;
+  stageBg: string;
   paper: string;
   paperEdge: string;
   ink: string;
   inkMuted: string;
+  /** 2-stop gradient across the splits bars (start -> end) */
+  barStart: string;
+  barEnd: string;
+  /** Fastest split highlight & runner name accent */
   accent: string;
-  accentSoft: string;
-  barFill: string;
-  barFastest: string;
-  barHalfway: string;
   halftoneColor: string;
   halftoneOpacity: number;
   ruleColor: string;
+}
+
+export interface CustomColorOverrides {
+  enabled: boolean;
+  paper: string;
+  ink: string;
+  accent: string;
 }
 
 export interface PosterSize {
@@ -130,7 +143,13 @@ export interface PosterConfig {
   chipTimeInput: string;
   unit: SplitUnit;
   timeMode: TimeMode;
+  styleId: PosterStyleId;
   themeId: PosterThemeId;
-  sizeId: PosterSizeId;
+  customColors: CustomColorOverrides;
+  fastestAccentOverride: string | null;
+  showDistress: boolean;
+  showSplitPaces: boolean;
+  highlightFastest: boolean;
   showCourseLine: boolean;
+  sizeId: PosterSizeId;
 }
