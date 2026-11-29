@@ -2,7 +2,7 @@
 
 import React, { useId } from "react";
 import { buildCourseSvgPath } from "@/lib/geo";
-import { POSTER_SIZES, POSTER_THEMES } from "@/lib/posterConfig";
+import { POSTER_SIZES, resolveEffectiveTheme } from "@/lib/posterConfig";
 import {
   formatDuration,
   formatPace,
@@ -31,6 +31,15 @@ function stripTrailingYear(raceName: string, year: string): string {
   return stripped || raceName.trim();
 }
 
+function shortRaceLabel(raceName: string, location: string, year: string): string {
+  const city = location ? location.split(",")[0].trim() : "";
+  const base =
+    city && !city.includes("°")
+      ? city
+      : stripTrailingYear(raceName || "Race", year).replace(/\s+Marathon$/i, "");
+  return year ? `${base} · ${year}` : base;
+}
+
 export function SplitsPosterSvg({
   activity,
   summary,
@@ -39,19 +48,22 @@ export function SplitsPosterSvg({
   className,
 }: SplitsPosterSvgProps) {
   const uid = useId().replace(/:/g, "");
-  const theme = POSTER_THEMES[config.themeId];
+  const theme = resolveEffectiveTheme(
+    config.themeId,
+    config.customColors,
+    config.fastestAccentOverride,
+  );
   const size = POSTER_SIZES[config.sizeId];
 
-  // Canonical SVG width = 1000; height matches the exact physical aspect ratio
   const vbWidth = 1000;
   const vbHeight = Math.round((size.heightIn / size.widthIn) * vbWidth);
-
-  const padX = 64;
+  const padX = 72;
   const contentW = vbWidth - padX * 2;
 
   const year = extractYearFromDate(config.raceDate);
-  const headlineBase = stripTrailingYear(config.raceName || "UNTITLED RACE", year).toUpperCase();
-  const displayHeadline = headlineBase.length > 26 ? `${headlineBase.slice(0, 25)}…` : headlineBase;
+  const raceBase = stripTrailingYear(config.raceName || "UNTITLED RACE", year);
+  const displayHeadline =
+    raceBase.length > 26 ? `${raceBase.slice(0, 25)}…` : raceBase;
 
   const chipTimeSec = parseChipTimeInput(config.chipTimeInput);
   const finalTimeSec = chipTimeSec !== null ? chipTimeSec : summary.activeTotalTimeSec;
@@ -69,63 +81,18 @@ export function SplitsPosterSvg({
 
   const pauseNote =
     chipTimeSec === null && summary.pauseCount > 0
-      ? ` · ${summary.pauseCount} ${summary.pauseCount === 1 ? "PAUSE" : "PAUSES"} (${formatDuration(summary.totalPausedSec)})`
+      ? ` · ${summary.pauseCount} ${summary.pauseCount === 1 ? "PAUSE" : "PAUSES"}`
       : "";
-
-  const distanceText = `${summary.totalDistanceInUnit.toFixed(2)} ${summary.unit.toUpperCase()}`;
-  const distanceSourceText =
-    summary.distanceSource === "device" ? "WATCH DISTANCE" : "GPS DISTANCE";
-
-  // Course line projection
-  const courseBoxW = 196;
-  const courseBoxH = 128;
-  const courseData = config.showCourseLine
-    ? buildCourseSvgPath(activity.points, courseBoxW, courseBoxH, 12, 220)
-    : null;
-
-  // Vertical layout coordinates
-  const mastheadY = 66;
-  const headlineTopY = 102;
-  const runnerBandY = 264;
-  const chartHeaderY = 368;
-  const chartTopY = 398;
-  const footerHeight = 148;
-  const footerTopY = vbHeight - footerHeight - 36;
-  const chartBottomY = footerTopY - 26;
-  const chartAvailH = Math.max(200, chartBottomY - chartTopY);
 
   const splits = summary.splits;
   const splitCount = Math.max(1, splits.length);
-  const rowPitch = chartAvailH / splitCount;
-  const barHeight = Math.max(5, Math.min(24, rowPitch * 0.64));
-  const rowFontSize = Math.max(10.5, Math.min(18, rowPitch * 0.68));
 
-  // Scale bar lengths by pace so differences are clearly visible
   const validPaces = splits
     .map((s) => s.paceSecPerUnit)
     .filter((p) => Number.isFinite(p) && p > 0);
   const minPace = validPaces.length > 0 ? Math.min(...validPaces) : 300;
   const maxPace = validPaces.length > 0 ? Math.max(...validPaces) : 600;
-  const paceRange = Math.max(15, maxPace - minPace);
-  // Anchor baseline below fastest split so even the fastest split has a bold readable bar (~42% width)
-  const scaleMin = Math.max(0, minPace - paceRange * 0.85);
-  const scaleMax = maxPace + paceRange * 0.1;
-
-  const labelColW = 78;
-  const paceColW = 106;
-  const barAreaX = padX + labelColW;
-  const barAreaW = contentW - labelColW - paceColW;
-
-  const paceToBarWidth = (pace: number): number => {
-    if (!Number.isFinite(pace) || pace <= 0) return barAreaW * 0.25;
-    const norm = (pace - scaleMin) / Math.max(1, scaleMax - scaleMin);
-    return Math.max(barAreaW * 0.18, Math.min(barAreaW, norm * barAreaW));
-  };
-
-  const avgBarX =
-    summary.averagePaceSecPerUnit > 0
-      ? barAreaX + paceToBarWidth(summary.averagePaceSecPerUnit)
-      : null;
+  const paceRange = Math.max(12, maxPace - minPace);
 
   const fastestSplit =
     summary.fastestSplitIndex !== null
@@ -143,10 +110,62 @@ export function SplitsPosterSvg({
         ? `POSITIVE ${formatSignedDelta(summary.halfSplitDeltaSec ?? 0)}`
         : summary.splitStrategy === "even"
           ? "EVEN SPLIT"
-          : "—";
+          : "";
 
-  const displayFont = "var(--font-poster-display), 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif";
-  const monoFont = "var(--font-poster-mono), 'IBM Plex Mono', ui-monospace, monospace";
+  const courseBoxW = 148;
+  const courseBoxH = 92;
+  const courseData = config.showCourseLine
+    ? buildCourseSvgPath(activity.points, courseBoxW, courseBoxH, 10, 200)
+    : null;
+
+  const displayFont =
+    "var(--font-poster-display), 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif";
+  const sansFont =
+    "var(--font-ui-sans), 'Plus Jakarta Sans', system-ui, sans-serif";
+  const monoFont =
+    "var(--font-poster-mono), 'IBM Plex Mono', ui-monospace, monospace";
+
+  // ── SKYLINE (VERTICAL HALFTONE BARS) GEOMETRY ──
+  const skyBaselineY = vbHeight - 164;
+  const skyMaxBarH = vbHeight - 485;
+  const skyMinBarH = Math.max(140, skyMaxBarH * 0.36);
+  const colPitch = contentW / splitCount;
+  const colGap = Math.max(2.5, Math.min(9, colPitch * 0.22));
+  const colW = Math.max(6, colPitch - colGap);
+
+  // Faster pace (lower seconds/unit) -> taller bar in Skyline view
+  const paceToSkyHeight = (pace: number): number => {
+    if (!Number.isFinite(pace) || pace <= 0) return skyMinBarH;
+    const speedNorm = (maxPace - pace) / paceRange; // 0 = slowest, 1 = fastest
+    return skyMinBarH + Math.max(0, Math.min(1, speedNorm)) * (skyMaxBarH - skyMinBarH);
+  };
+
+  // ── HORIZONTAL SPLITS GEOMETRY ──
+  const hChartHeaderY = 338;
+  const hChartTopY = 368;
+  const hFooterTopY = vbHeight - 178;
+  const hChartBottomY = hFooterTopY - 26;
+  const hChartAvailH = Math.max(220, hChartBottomY - hChartTopY);
+  const hRowPitch = hChartAvailH / splitCount;
+  const hBarH = Math.max(6, Math.min(24, hRowPitch * 0.66));
+  const hRowFont = Math.max(10, Math.min(17.5, hRowPitch * 0.66));
+  const hLabelW = 68;
+  const hPaceW = config.showSplitPaces ? 92 : 12;
+  const hBarX = padX + hLabelW;
+  const hBarMaxW = contentW - hLabelW - hPaceW;
+
+  const hScaleMin = Math.max(0, minPace - paceRange * 0.85);
+  const hScaleMax = maxPace + paceRange * 0.12;
+  const paceToHorizW = (pace: number): number => {
+    if (!Number.isFinite(pace) || pace <= 0) return hBarMaxW * 0.3;
+    const norm = (pace - hScaleMin) / Math.max(1, hScaleMax - hScaleMin);
+    return Math.max(hBarMaxW * 0.22, Math.min(hBarMaxW, norm * hBarMaxW));
+  };
+
+  const avgHorizX =
+    summary.averagePaceSecPerUnit > 0
+      ? hBarX + paceToHorizW(summary.averagePaceSecPerUnit)
+      : null;
 
   return (
     <svg
@@ -158,79 +177,153 @@ export function SplitsPosterSvg({
       data-testid="splits-poster-svg"
       data-size={config.sizeId}
       data-theme={config.themeId}
+      data-style={config.styleId}
     >
       <defs>
-        {/* Aged paper vignette */}
-        <radialGradient id={`paper-grad-${uid}`} cx="50%" cy="42%" r="72%">
+        {/* Subtle aged paper vignette */}
+        <radialGradient id={`paper-grad-${uid}`} cx="50%" cy="40%" r="74%">
           <stop offset="0%" stopColor={theme.paper} />
           <stop offset="100%" stopColor={theme.paperEdge} />
         </radialGradient>
 
-        {/* Original 45-degree screenprint halftone dot pattern */}
+        {/* Left-to-right 2-stop ink gradient across bars */}
+        <linearGradient
+          id={`bar-grad-x-${uid}`}
+          x1={padX}
+          y1="0"
+          x2={vbWidth - padX}
+          y2="0"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor={theme.barStart} />
+          <stop offset="100%" stopColor={theme.barEnd} />
+        </linearGradient>
+
+        {/* Top-to-bottom 2-stop ink gradient for horizontal splits */}
+        <linearGradient
+          id={`bar-grad-y-${uid}`}
+          x1="0"
+          y1={hChartTopY}
+          x2="0"
+          y2={hChartBottomY}
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor={theme.barStart} />
+          <stop offset="100%" stopColor={theme.barEnd} />
+        </linearGradient>
+
+        {/* Vertical solid-to-transparent fade for Skyline lower bar body */}
+        <linearGradient id={`sky-solid-mask-grad-${uid}`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+          <stop offset="30%" stopColor="#ffffff" stopOpacity="0.96" />
+          <stop offset="58%" stopColor="#ffffff" stopOpacity="0.18" />
+          <stop offset="78%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+
+        {/* Vertical halftone dot dissolve fade for Skyline upper bar body */}
+        <linearGradient id={`sky-dots-fade-${uid}`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+          <stop offset="52%" stopColor="#ffffff" stopOpacity="0.9" />
+          <stop offset="82%" stopColor="#ffffff" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.08" />
+        </linearGradient>
+
+        {/* Horizontal solid-to-halftone fade for Splits bars */}
+        <linearGradient id={`horiz-solid-fade-${uid}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+          <stop offset="48%" stopColor="#ffffff" stopOpacity="0.95" />
+          <stop offset="76%" stopColor="#ffffff" stopOpacity="0.15" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`horiz-dots-fade-${uid}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+          <stop offset="68%" stopColor="#ffffff" stopOpacity="0.88" />
+          <stop offset="92%" stopColor="#ffffff" stopOpacity="0.42" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.1" />
+        </linearGradient>
+
+        {/* Crisp screenprint halftone dot pattern (used inside bar masks) */}
         <pattern
-          id={`halftone-${uid}`}
-          width="10"
-          height="10"
+          id={`bar-dots-pat-${uid}`}
+          width="5.2"
+          height="5.2"
           patternUnits="userSpaceOnUse"
-          patternTransform="rotate(28)"
+        >
+          <circle cx="1.4" cy="1.4" r="1.18" fill="#ffffff" />
+          <circle cx="4.0" cy="4.0" r="1.02" fill="#ffffff" />
+        </pattern>
+
+        {/* Mask combining solid base + halftone dot fade (Skyline vertical) */}
+        <mask
+          id={`sky-bar-mask-${uid}`}
+          maskContentUnits="objectBoundingBox"
+        >
+          <rect x="0" y="0" width="1" height="1" fill={`url(#sky-solid-mask-grad-${uid})`} />
+        </mask>
+
+        <mask
+          id={`sky-dots-mask-${uid}`}
+          maskContentUnits="objectBoundingBox"
+        >
+          <rect x="0" y="0" width="1" height="1" fill={`url(#sky-dots-fade-${uid})`} />
+        </mask>
+
+        {/* Global halftone dot screen mask in userSpaceOnUse */}
+        <mask id={`global-dot-screen-${uid}`} maskUnits="userSpaceOnUse" x="0" y="0" width={vbWidth} height={vbHeight}>
+          <rect x="0" y="0" width={vbWidth} height={vbHeight} fill={`url(#bar-dots-pat-${uid})`} />
+        </mask>
+
+        {/* Horizontal solid & dot masks */}
+        <mask
+          id={`horiz-solid-mask-${uid}`}
+          maskContentUnits="objectBoundingBox"
+        >
+          <rect x="0" y="0" width="1" height="1" fill={`url(#horiz-solid-fade-${uid})`} />
+        </mask>
+        <mask
+          id={`horiz-dots-mask-${uid}`}
+          maskContentUnits="objectBoundingBox"
+        >
+          <rect x="0" y="0" width="1" height="1" fill={`url(#horiz-dots-fade-${uid})`} />
+        </mask>
+
+        {/* Subtle ambient paper halftone */}
+        <pattern
+          id={`bg-halftone-${uid}`}
+          width="11"
+          height="11"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(25)"
         >
           <circle
-            cx="2.5"
-            cy="2.5"
-            r="1.15"
+            cx="3"
+            cy="3"
+            r="0.9"
             fill={theme.halftoneColor}
             fillOpacity={theme.halftoneOpacity}
           />
-          <circle
-            cx="7.5"
-            cy="7.5"
-            r="0.85"
-            fill={theme.halftoneColor}
-            fillOpacity={theme.halftoneOpacity * 0.72}
-          />
         </pattern>
 
-        {/* Denser halftone accent band for header backdrop */}
-        <pattern
-          id={`halftone-dense-${uid}`}
-          width="7"
-          height="7"
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(28)"
-        >
-          <circle
-            cx="3.5"
-            cy="3.5"
-            r="1.35"
-            fill={theme.accent}
-            fillOpacity={0.14}
-          />
-        </pattern>
-
-        {/* Subtle tactile paper grain */}
-        <filter id={`grain-${uid}`} x="0%" y="0%" width="100%" height="100%">
+        {/* Worn paper distress grain */}
+        <filter id={`distress-${uid}`} x="0%" y="0%" width="100%" height="100%">
           <feTurbulence
             type="fractalNoise"
-            baseFrequency="0.72"
+            baseFrequency="0.68"
             numOctaves="3"
-            seed="17"
+            seed="23"
             stitchTiles="stitch"
             result="noise"
           />
-          <feColorMatrix
-            type="saturate"
-            values="0"
-            in="noise"
-            result="monoNoise"
-          />
-          <feComponentTransfer in="monoNoise" result="faintNoise">
-            <feFuncA type="linear" slope="0.06" />
+          <feColorMatrix type="saturate" values="0" in="noise" result="mono" />
+          <feComponentTransfer in="mono" result="soft">
+            <feFuncA type="linear" slope="0.09" />
           </feComponentTransfer>
-          <feBlend mode="multiply" in="SourceGraphic" in2="faintNoise" />
+          <feBlend mode="multiply" in="SourceGraphic" in2="soft" />
         </filter>
       </defs>
 
-      {/* Base paper + halftone + archival frame */}
+      {/* PAPER BACKGROUND */}
       <rect
         x="0"
         y="0"
@@ -238,514 +331,668 @@ export function SplitsPosterSvg({
         height={vbHeight}
         fill={`url(#paper-grad-${uid})`}
       />
-      <rect
-        x="0"
-        y="0"
-        width={vbWidth}
-        height={vbHeight}
-        fill={`url(#halftone-${uid})`}
-      />
-      <rect
-        x="0"
-        y="0"
-        width={vbWidth}
-        height={vbHeight}
-        fill="transparent"
-        filter={`url(#grain-${uid})`}
-      />
-
-      {/* Subtle decorative halftone accent band behind masthead */}
-      <rect
-        x={padX}
-        y={headlineTopY - 6}
-        width={contentW}
-        height={146}
-        fill={`url(#halftone-dense-${uid})`}
-      />
-
-      {/* Outer archival print border */}
-      <rect
-        x="26"
-        y="26"
-        width={vbWidth - 52}
-        height={vbHeight - 52}
-        fill="none"
-        stroke={theme.ruleColor}
-        strokeWidth="1.5"
-      />
-
-      {/* MASTHEAD EYEBROW */}
-      <text
-        x={padX}
-        y={mastheadY}
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="14"
-        fontWeight="600"
-        letterSpacing="2.2"
-      >
-        {[config.raceLocation?.toUpperCase(), config.raceDate?.toUpperCase()]
-          .filter(Boolean)
-          .join("  ·  ") || "RACE SPLIT RECORD"}
-      </text>
-      <text
-        x={vbWidth - padX}
-        y={mastheadY}
-        textAnchor="end"
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="14"
-        fontWeight="600"
-        letterSpacing="2"
-      >
-        {`${distanceText}  ·  ${distanceSourceText}`}
-      </text>
-
-      <line
-        x1={padX}
-        y1={mastheadY + 14}
-        x2={vbWidth - padX}
-        y2={mastheadY + 14}
-        stroke={theme.ink}
-        strokeWidth="2.5"
-      />
-      <line
-        x1={padX}
-        y1={mastheadY + 20}
-        x2={vbWidth - padX}
-        y2={mastheadY + 20}
-        stroke={theme.ruleColor}
-        strokeWidth="1"
-      />
-
-      {/* BIG HEADLINE: RACE NAME + YEAR */}
-      <text
-        x={padX}
-        y={headlineTopY + 74}
-        fill={theme.ink}
-        fontFamily={displayFont}
-        fontSize={displayHeadline.length > 18 ? "66" : "80"}
-        fontWeight="800"
-        letterSpacing="1.5"
-      >
-        {displayHeadline}
-      </text>
-      {year && (
-        <text
-          x={padX}
-          y={headlineTopY + 132}
-          fill={theme.accent}
-          fontFamily={displayFont}
-          fontSize="54"
-          fontWeight="800"
-          letterSpacing="3"
-        >
-          {year}
-        </text>
-      )}
-      {!year && (
-        <text
-          x={padX}
-          y={headlineTopY + 124}
-          fill={theme.accent}
-          fontFamily={monoFont}
-          fontSize="16"
-          fontWeight="600"
-          letterSpacing="2.5"
-        >
-          OFFICIAL SPLIT SHEET
-        </text>
-      )}
-
-      {/* OPTIONAL GPS COURSE LINE */}
-      {courseData && (
-        <g transform={`translate(${vbWidth - padX - courseBoxW}, ${headlineTopY + 4})`}>
+      {config.showDistress && (
+        <>
           <rect
             x="0"
             y="0"
-            width={courseBoxW}
-            height={courseBoxH}
-            fill={theme.paper}
-            fillOpacity="0.65"
+            width={vbWidth}
+            height={vbHeight}
+            fill={`url(#bg-halftone-${uid})`}
+          />
+          <rect
+            x="0"
+            y="0"
+            width={vbWidth}
+            height={vbHeight}
+            fill="transparent"
+            filter={`url(#distress-${uid})`}
+          />
+        </>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {/* STYLE 1: SKYLINE (VERTICAL HALFTONE-FADE COLUMNS)               */}
+      {/* ════════════════════════════════════════════════════════════════ */}
+      {config.styleId === "skyline" ? (
+        <g>
+          {/* BIG TOP-LEFT FINISH TIME */}
+          <text
+            x={padX}
+            y={178}
+            fill={theme.ink}
+            fontFamily={displayFont}
+            fontSize="136"
+            fontWeight="800"
+            letterSpacing="-1"
+            data-testid="poster-final-time"
+          >
+            {finalTimeLabel}
+          </text>
+
+          {/* RUNNER NAME (LEFT) & RACE · YEAR (RIGHT) */}
+          <text
+            x={padX + 2}
+            y={224}
+            fill={theme.accent}
+            fontFamily={sansFont}
+            fontSize="26"
+            fontWeight="600"
+            letterSpacing="-0.2"
+          >
+            {config.runnerName || "Runner Name"}
+          </text>
+
+          <text
+            x={vbWidth - padX}
+            y={224}
+            textAnchor="end"
+            fill={theme.ink}
+            fontFamily={sansFont}
+            fontSize="24"
+            fontWeight="500"
+            letterSpacing="0.2"
+          >
+            {shortRaceLabel(config.raceName, config.raceLocation, year)}
+          </text>
+
+          {/* OPTIONAL GPS COURSE LINE (TOP-RIGHT ABOVE RACE · YEAR) */}
+          {courseData && (
+            <g transform={`translate(${vbWidth - padX - courseBoxW}, 84)`}>
+              <path
+                d={courseData.pathD}
+                fill="none"
+                stroke={theme.ink}
+                strokeOpacity="0.65"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle
+                cx={courseData.start.x}
+                cy={courseData.start.y}
+                r="3.8"
+                fill={theme.paper}
+                stroke={theme.ink}
+                strokeWidth="2"
+              />
+              <circle
+                cx={courseData.end.x}
+                cy={courseData.end.y}
+                r="4"
+                fill={theme.accent}
+              />
+            </g>
+          )}
+
+          {/* VERTICAL HALFTONE-FADE COLUMNS */}
+          <g>
+            {/* Layer A: Halftone dot-screen upper bodies (masked globally by dot screen) */}
+            <g mask={`url(#global-dot-screen-${uid})`}>
+              {splits.map((split, idx) => {
+                const barH = paceToSkyHeight(split.paceSecPerUnit);
+                const x = padX + idx * colPitch + colGap / 2;
+                const y = skyBaselineY - barH;
+                const isFastest =
+                  config.highlightFastest && split.index === summary.fastestSplitIndex;
+                return (
+                  <rect
+                    key={`dot-${split.index}`}
+                    x={x}
+                    y={y}
+                    width={colW}
+                    height={barH}
+                    fill={isFastest ? theme.accent : `url(#bar-grad-x-${uid})`}
+                    mask={`url(#sky-dots-mask-${uid})`}
+                    fillOpacity={split.isPartial ? 0.78 : 1}
+                  />
+                );
+              })}
+            </g>
+
+            {/* Layer B: Solid lower base fading smoothly into the halftone dots */}
+            {splits.map((split, idx) => {
+              const barH = paceToSkyHeight(split.paceSecPerUnit);
+              const x = padX + idx * colPitch + colGap / 2;
+              const y = skyBaselineY - barH;
+              const isFastest =
+                config.highlightFastest && split.index === summary.fastestSplitIndex;
+              const isHalfway = split.index === summary.halfwaySplitIndex;
+
+              return (
+                <g key={`solid-${split.index}`}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={colW}
+                    height={barH}
+                    fill={isFastest ? theme.accent : `url(#bar-grad-x-${uid})`}
+                    mask={`url(#sky-bar-mask-${uid})`}
+                    fillOpacity={split.isPartial ? 0.78 : 1}
+                  />
+
+                  {/* FASTEST label floating above fastest column */}
+                  {isFastest && (
+                    <text
+                      x={x + colW / 2}
+                      y={y - 12}
+                      textAnchor="middle"
+                      fill={theme.accent}
+                      fontFamily={monoFont}
+                      fontSize="11.5"
+                      fontWeight="700"
+                      letterSpacing="1.6"
+                    >
+                      FASTEST
+                    </text>
+                  )}
+
+                  {/* Subtle halfway marker tick at base */}
+                  {isHalfway && (
+                    <g>
+                      <line
+                        x1={x + colW / 2}
+                        y1={skyBaselineY - barH - 6}
+                        x2={x + colW / 2}
+                        y2={skyBaselineY}
+                        stroke={theme.ink}
+                        strokeOpacity="0.28"
+                        strokeWidth="1"
+                        strokeDasharray="3 4"
+                      />
+                      <circle
+                        cx={x + colW / 2}
+                        cy={skyBaselineY + 1}
+                        r="3"
+                        fill={theme.accent}
+                      />
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* BASELINE RULE */}
+          <line
+            x1={padX}
+            y1={skyBaselineY + 10}
+            x2={vbWidth - padX}
+            y2={skyBaselineY + 10}
             stroke={theme.ruleColor}
             strokeWidth="1.2"
           />
-          <path
-            d={courseData.pathD}
-            fill="none"
-            stroke={theme.ink}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle
-            cx={courseData.start.x}
-            cy={courseData.start.y}
-            r="4.2"
-            fill={theme.paper}
-            stroke={theme.ink}
-            strokeWidth="2.2"
-          />
-          <circle
-            cx={courseData.end.x}
-            cy={courseData.end.y}
-            r="4.5"
-            fill={theme.accent}
-          />
+
+          {/* SPLIT NUMBERS & PACES UNDER BASELINE */}
+          {splits.map((split, idx) => {
+            const cx = padX + idx * colPitch + colGap / 2 + colW / 2;
+            const isFastest =
+              config.highlightFastest && split.index === summary.fastestSplitIndex;
+            const compactLabel = split.isPartial
+              ? summary.totalDistanceInUnit.toFixed(1)
+              : split.label;
+            const labelSize = splitCount > 32 ? 8.5 : splitCount > 22 ? 10 : 12;
+            const paceSize = splitCount > 32 ? 7.5 : splitCount > 22 ? 8.8 : 11;
+
+            return (
+              <g key={`lbl-${split.index}`}>
+                <text
+                  x={cx}
+                  y={skyBaselineY + 30}
+                  textAnchor="middle"
+                  fill={isFastest ? theme.accent : theme.ink}
+                  fontFamily={monoFont}
+                  fontSize={labelSize}
+                  fontWeight={isFastest ? "700" : "500"}
+                >
+                  {compactLabel}
+                </text>
+                {config.showSplitPaces && (
+                  <text
+                    x={cx}
+                    y={skyBaselineY + 46}
+                    textAnchor="middle"
+                    fill={isFastest ? theme.accent : theme.inkMuted}
+                    fontFamily={monoFont}
+                    fontSize={paceSize}
+                    fontWeight="400"
+                  >
+                    {summary.hasTimestamps || finalTimeSec > 0
+                      ? formatPace(split.paceSecPerUnit)
+                      : "--"}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* FOOTER METADATA (LEFT) & ORIGINAL SPLITPRESS MARK (RIGHT) */}
           <text
-            x={courseBoxW - 8}
-            y={courseBoxH - 7}
+            x={padX}
+            y={vbHeight - 80}
+            fill={theme.ink}
+            fontFamily={monoFont}
+            fontSize="12.5"
+            fontWeight="600"
+            letterSpacing="1.6"
+          >
+            {[
+              displayHeadline.toUpperCase(),
+              config.raceDate?.toUpperCase(),
+              `${summary.totalDistanceInUnit.toFixed(2)} ${summary.unit.toUpperCase()}`,
+            ]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </text>
+          <text
+            x={padX}
+            y={vbHeight - 56}
+            fill={theme.inkMuted}
+            fontFamily={monoFont}
+            fontSize="11.5"
+            fontWeight="500"
+            letterSpacing="1.4"
+            data-testid="poster-time-source"
+          >
+            {[
+              `AVG PACE ${summary.averagePaceSecPerUnit > 0 ? `${formatPace(summary.averagePaceSecPerUnit)}/${summary.unit.toUpperCase()}` : "--:--"}`,
+              `${timeSourceBadge}${pauseNote}`,
+              strategyLabel,
+            ]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </text>
+
+          {/* Original SplitPress 3-bar registration mark */}
+          <g transform={`translate(${vbWidth - padX - 46}, ${vbHeight - 92})`}>
+            <rect x="0" y="16" width="11" height="24" rx="1.5" fill={theme.ink} />
+            <rect x="17" y="6" width="11" height="34" rx="1.5" fill={theme.ink} />
+            <rect x="34" y="0" width="11" height="40" rx="1.5" fill={theme.accent} />
+          </g>
+        </g>
+      ) : (
+        /* ════════════════════════════════════════════════════════════════ */
+        /* STYLE 2: SPLITS (HORIZONTAL HALFTONE-FADE BARS)                  */
+        /* ════════════════════════════════════════════════════════════════ */
+        <g>
+          {/* MASTHEAD EYEBROW */}
+          <text
+            x={padX}
+            y={72}
+            fill={theme.inkMuted}
+            fontFamily={monoFont}
+            fontSize="13"
+            fontWeight="600"
+            letterSpacing="2"
+          >
+            {[config.raceLocation?.toUpperCase(), config.raceDate?.toUpperCase()]
+              .filter(Boolean)
+              .join("  ·  ") || "RACE SPLIT RECORD"}
+          </text>
+          <text
+            x={vbWidth - padX}
+            y={72}
             textAnchor="end"
             fill={theme.inkMuted}
             fontFamily={monoFont}
-            fontSize="9.5"
+            fontSize="13"
             fontWeight="600"
-            letterSpacing="1.4"
+            letterSpacing="1.8"
           >
-            GPS COURSE
+            {`${summary.totalDistanceInUnit.toFixed(2)} ${summary.unit.toUpperCase()}  ·  ${summary.distanceSource === "device" ? "WATCH" : "GPS"}`}
           </text>
-        </g>
-      )}
 
-      {/* RUNNER NAME & FINAL TIME BAND */}
-      <line
-        x1={padX}
-        y1={runnerBandY - 12}
-        x2={vbWidth - padX}
-        y2={runnerBandY - 12}
-        stroke={theme.ruleColor}
-        strokeWidth="1.2"
-      />
-      <text
-        x={padX}
-        y={runnerBandY + 12}
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="12"
-        fontWeight="600"
-        letterSpacing="2"
-      >
-        ATHLETE
-      </text>
-      <text
-        x={padX}
-        y={runnerBandY + 56}
-        fill={theme.ink}
-        fontFamily={displayFont}
-        fontSize="44"
-        fontWeight="700"
-        letterSpacing="1.5"
-      >
-        {(config.runnerName || "RUNNER NAME").toUpperCase()}
-      </text>
-
-      <text
-        x={vbWidth - padX}
-        y={runnerBandY + 12}
-        textAnchor="end"
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="12"
-        fontWeight="600"
-        letterSpacing="2"
-        data-testid="poster-time-source"
-      >
-        {`${timeSourceBadge}${pauseNote}`}
-      </text>
-      <text
-        x={vbWidth - padX}
-        y={runnerBandY + 60}
-        textAnchor="end"
-        fill={theme.ink}
-        fontFamily={displayFont}
-        fontSize="54"
-        fontWeight="800"
-        letterSpacing="1.5"
-        data-testid="poster-final-time"
-      >
-        {finalTimeLabel}
-      </text>
-
-      <line
-        x1={padX}
-        y1={runnerBandY + 78}
-        x2={vbWidth - padX}
-        y2={runnerBandY + 78}
-        stroke={theme.ink}
-        strokeWidth="2"
-      />
-
-      {/* SPLITS CHART COLUMN HEADERS */}
-      <text
-        x={padX}
-        y={chartHeaderY}
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="12"
-        fontWeight="600"
-        letterSpacing="1.8"
-      >
-        {summary.unit === "mi" ? "MILE" : "KM"}
-      </text>
-      <text
-        x={barAreaX}
-        y={chartHeaderY}
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="12"
-        fontWeight="600"
-        letterSpacing="1.8"
-      >
-        {`SPLIT PACE BAR (LENGTH = PACE PER ${summary.unit.toUpperCase()})`}
-      </text>
-      <text
-        x={vbWidth - padX}
-        y={chartHeaderY}
-        textAnchor="end"
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="12"
-        fontWeight="600"
-        letterSpacing="1.8"
-      >
-        {`PACE /${summary.unit.toUpperCase()}`}
-      </text>
-
-      <line
-        x1={padX}
-        y1={chartHeaderY + 12}
-        x2={vbWidth - padX}
-        y2={chartHeaderY + 12}
-        stroke={theme.ruleColor}
-        strokeWidth="1"
-      />
-
-      {/* AVERAGE PACE VERTICAL GUIDE LINE */}
-      {avgBarX !== null && (
-        <g>
           <line
-            x1={avgBarX}
-            y1={chartTopY - 4}
-            x2={avgBarX}
-            y2={chartBottomY + 4}
-            stroke={theme.accent}
-            strokeWidth="1.2"
-            strokeDasharray="4 4"
-            strokeOpacity="0.65"
+            x1={padX}
+            y1={88}
+            x2={vbWidth - padX}
+            y2={88}
+            stroke={theme.ink}
+            strokeWidth="2"
+          />
+
+          {/* HEADLINE + FINISH TIME */}
+          <text
+            x={padX}
+            y={170}
+            fill={theme.ink}
+            fontFamily={displayFont}
+            fontSize={displayHeadline.length > 18 ? "66" : "80"}
+            fontWeight="800"
+            letterSpacing="1"
+          >
+            {displayHeadline.toUpperCase()}
+          </text>
+          <text
+            x={padX}
+            y={216}
+            fill={theme.accent}
+            fontFamily={sansFont}
+            fontSize="24"
+            fontWeight="600"
+          >
+            {`${config.runnerName || "Runner Name"}${year ? `  ·  ${year}` : ""}`}
+          </text>
+
+          {/* RIGHT: FINISH TIME + BADGE */}
+          <text
+            x={vbWidth - padX}
+            y={170}
+            textAnchor="end"
+            fill={theme.ink}
+            fontFamily={displayFont}
+            fontSize="76"
+            fontWeight="800"
+            letterSpacing="0.5"
+            data-testid="poster-final-time"
+          >
+            {finalTimeLabel}
+          </text>
+          <text
+            x={vbWidth - padX}
+            y={202}
+            textAnchor="end"
+            fill={theme.inkMuted}
+            fontFamily={monoFont}
+            fontSize="12"
+            fontWeight="600"
+            letterSpacing="1.8"
+            data-testid="poster-time-source"
+          >
+            {`${timeSourceBadge}${pauseNote}`}
+          </text>
+
+          {/* OPTIONAL COMPACT COURSE LINE */}
+          {courseData && (
+            <g transform={`translate(${vbWidth - padX - courseBoxW}, 220)`}>
+              <path
+                d={courseData.pathD}
+                fill="none"
+                stroke={theme.ink}
+                strokeOpacity="0.6"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx={courseData.start.x} cy={courseData.start.y} r="3.5" fill={theme.ink} />
+              <circle cx={courseData.end.x} cy={courseData.end.y} r="3.8" fill={theme.accent} />
+            </g>
+          )}
+
+          {/* CHART HEADERS */}
+          <line
+            x1={padX}
+            y1={hChartHeaderY - 22}
+            x2={vbWidth - padX}
+            y2={hChartHeaderY - 22}
+            stroke={theme.ruleColor}
+            strokeWidth="1"
           />
           <text
-            x={Math.min(barAreaX + barAreaW - 8, avgBarX + 6)}
-            y={chartTopY - 8}
-            fill={theme.accent}
+            x={padX}
+            y={hChartHeaderY}
+            fill={theme.inkMuted}
             fontFamily={monoFont}
-            fontSize="10"
+            fontSize="11.5"
             fontWeight="600"
-            letterSpacing="1.2"
+            letterSpacing="1.8"
           >
-            {`AVG ${formatPace(summary.averagePaceSecPerUnit)}`}
+            {summary.unit === "mi" ? "MILE" : "KM"}
           </text>
-        </g>
-      )}
-
-      {/* SPLITS BARS */}
-      {splits.map((split, idx) => {
-        const yCenter = chartTopY + idx * rowPitch + rowPitch / 2;
-        const barY = yCenter - barHeight / 2;
-        const barW = paceToBarWidth(split.paceSecPerUnit);
-        const isFastest = split.index === summary.fastestSplitIndex;
-        const isHalfway = split.index === summary.halfwaySplitIndex;
-
-        const fill = isFastest
-          ? theme.barFastest
-          : isHalfway
-            ? theme.barHalfway
-            : theme.barFill;
-
-        return (
-          <g key={split.index}>
-            {/* Subtle halfway divider right above the halfway split */}
-            {isHalfway && (
-              <g>
-                <line
-                  x1={padX}
-                  y1={yCenter - rowPitch / 2}
-                  x2={vbWidth - padX}
-                  y2={yCenter - rowPitch / 2}
-                  stroke={theme.accent}
-                  strokeWidth="1.2"
-                  strokeDasharray="6 4"
-                />
-                <text
-                  x={barAreaX + barAreaW - 4}
-                  y={yCenter - rowPitch / 2 - 3}
-                  textAnchor="end"
-                  fill={theme.accent}
-                  fontFamily={monoFont}
-                  fontSize="9.5"
-                  fontWeight="700"
-                  letterSpacing="1.5"
-                >
-                  HALFWAY
-                </text>
-              </g>
-            )}
-
-            {/* Split label */}
-            <text
-              x={padX}
-              y={yCenter + rowFontSize * 0.35}
-              fill={isFastest ? theme.accent : theme.ink}
-              fontFamily={monoFont}
-              fontSize={split.isPartial ? Math.max(9.5, rowFontSize * 0.84) : rowFontSize}
-              fontWeight={isFastest || isHalfway ? "700" : "500"}
-            >
-              {split.label}
-            </text>
-
-            {/* Pace bar */}
-            <rect
-              x={barAreaX}
-              y={barY}
-              width={barW}
-              height={barHeight}
-              rx={1.5}
-              fill={fill}
-              fillOpacity={split.isPartial ? 0.72 : 0.94}
-            />
-
-            {/* Fastest badge inline at end of bar */}
-            {isFastest && barW < barAreaW - 74 && (
-              <text
-                x={barAreaX + barW + 8}
-                y={yCenter + rowFontSize * 0.32}
-                fill={theme.accent}
-                fontFamily={monoFont}
-                fontSize={Math.max(9, rowFontSize * 0.76)}
-                fontWeight="700"
-                letterSpacing="1.4"
-              >
-                FASTEST
-              </text>
-            )}
-
-            {/* Pace value */}
+          <text
+            x={hBarX}
+            y={hChartHeaderY}
+            fill={theme.inkMuted}
+            fontFamily={monoFont}
+            fontSize="11.5"
+            fontWeight="600"
+            letterSpacing="1.8"
+          >
+            {`PACE PROFILE (/${summary.unit.toUpperCase()})`}
+          </text>
+          {config.showSplitPaces && (
             <text
               x={vbWidth - padX}
-              y={yCenter + rowFontSize * 0.35}
+              y={hChartHeaderY}
               textAnchor="end"
-              fill={isFastest ? theme.accent : theme.ink}
-              fontFamily={monoFont}
-              fontSize={rowFontSize}
-              fontWeight={isFastest ? "700" : "500"}
-            >
-              {summary.hasTimestamps || finalTimeSec > 0
-                ? formatPace(split.paceSecPerUnit)
-                : "--:--"}
-            </text>
-          </g>
-        );
-      })}
-
-      {/* FOOTER TELEMETRY BLOCK */}
-      <line
-        x1={padX}
-        y1={footerTopY}
-        x2={vbWidth - padX}
-        y2={footerTopY}
-        stroke={theme.ink}
-        strokeWidth="2.5"
-      />
-
-      {[
-        {
-          label: "AVG PACE",
-          value:
-            summary.averagePaceSecPerUnit > 0
-              ? `${formatPace(summary.averagePaceSecPerUnit)} /${summary.unit.toUpperCase()}`
-              : "--:--",
-        },
-        {
-          label: "FASTEST / SLOWEST",
-          value:
-            fastestSplit && slowestSplit
-              ? `${formatPace(fastestSplit.paceSecPerUnit)} · ${formatPace(slowestSplit.paceSecPerUnit)}`
-              : "--:--",
-        },
-        {
-          label: "1ST / 2ND HALF",
-          value:
-            summary.firstHalfTimeSec !== null && summary.secondHalfTimeSec !== null
-              ? `${formatDuration(summary.firstHalfTimeSec)} · ${formatDuration(summary.secondHalfTimeSec)}`
-              : "--:--",
-        },
-        {
-          label: "SPLIT STRATEGY",
-          value: strategyLabel,
-        },
-      ].map((stat, idx) => {
-        const colW = contentW / 4;
-        const x = padX + idx * colW;
-        return (
-          <g key={stat.label}>
-            <text
-              x={x}
-              y={footerTopY + 34}
               fill={theme.inkMuted}
               fontFamily={monoFont}
               fontSize="11.5"
               fontWeight="600"
               letterSpacing="1.8"
             >
-              {stat.label}
+              PACE
             </text>
-            <text
-              x={x}
-              y={footerTopY + 68}
-              fill={idx === 3 && summary.splitStrategy === "negative" ? theme.accent : theme.ink}
-              fontFamily={displayFont}
-              fontSize="28"
-              fontWeight="700"
-              letterSpacing="0.8"
-            >
-              {stat.value}
-            </text>
+          )}
+
+          {/* AVERAGE PACE GUIDE */}
+          {avgHorizX !== null && (
+            <g>
+              <line
+                x1={avgHorizX}
+                y1={hChartTopY - 4}
+                x2={avgHorizX}
+                y2={hChartBottomY + 4}
+                stroke={theme.accent}
+                strokeWidth="1.2"
+                strokeDasharray="4 4"
+                strokeOpacity="0.6"
+              />
+              <text
+                x={Math.min(hBarX + hBarMaxW - 6, avgHorizX + 6)}
+                y={hChartTopY - 8}
+                fill={theme.accent}
+                fontFamily={monoFont}
+                fontSize="10"
+                fontWeight="600"
+              >
+                {`AVG ${formatPace(summary.averagePaceSecPerUnit)}`}
+              </text>
+            </g>
+          )}
+
+          {/* HORIZONTAL HALFTONE-FADE BARS */}
+          <g mask={`url(#global-dot-screen-${uid})`}>
+            {splits.map((split, idx) => {
+              const yCenter = hChartTopY + idx * hRowPitch + hRowPitch / 2;
+              const barY = yCenter - hBarH / 2;
+              const barW = paceToHorizW(split.paceSecPerUnit);
+              const isFastest =
+                config.highlightFastest && split.index === summary.fastestSplitIndex;
+              return (
+                <rect
+                  key={`hdot-${split.index}`}
+                  x={hBarX}
+                  y={barY}
+                  width={barW}
+                  height={hBarH}
+                  rx={1.5}
+                  fill={isFastest ? theme.accent : `url(#bar-grad-y-${uid})`}
+                  mask={`url(#horiz-dots-mask-${uid})`}
+                  fillOpacity={split.isPartial ? 0.75 : 1}
+                />
+              );
+            })}
           </g>
-        );
-      })}
 
-      <line
-        x1={padX}
-        y1={footerTopY + 96}
-        x2={vbWidth - padX}
-        y2={footerTopY + 96}
-        stroke={theme.ruleColor}
-        strokeWidth="1"
-      />
+          {splits.map((split, idx) => {
+            const yCenter = hChartTopY + idx * hRowPitch + hRowPitch / 2;
+            const barY = yCenter - hBarH / 2;
+            const barW = paceToHorizW(split.paceSecPerUnit);
+            const isFastest =
+              config.highlightFastest && split.index === summary.fastestSplitIndex;
+            const isHalfway = split.index === summary.halfwaySplitIndex;
 
-      {/* ARCHIVAL COLOPHON */}
-      <text
-        x={padX}
-        y={footerTopY + 124}
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="11"
-        fontWeight="500"
-        letterSpacing="1.6"
-      >
-        {`SPLITPRESS ARCHIVAL EDITION  ·  ${size.label} (${size.dimensionsLabel})`}
-      </text>
-      <text
-        x={vbWidth - padX}
-        y={footerTopY + 124}
-        textAnchor="end"
-        fill={theme.inkMuted}
-        fontFamily={monoFont}
-        fontSize="11"
-        fontWeight="500"
-        letterSpacing="1.6"
-      >
-        {`${splits.length} SPLITS  ·  ${timeSourceBadge}`}
-      </text>
+            return (
+              <g key={`hrow-${split.index}`}>
+                {isHalfway && (
+                  <g>
+                    <line
+                      x1={padX}
+                      y1={yCenter - hRowPitch / 2}
+                      x2={vbWidth - padX}
+                      y2={yCenter - hRowPitch / 2}
+                      stroke={theme.accent}
+                      strokeWidth="1.1"
+                      strokeDasharray="5 4"
+                    />
+                    <text
+                      x={hBarX + hBarMaxW - 2}
+                      y={yCenter - hRowPitch / 2 - 3}
+                      textAnchor="end"
+                      fill={theme.accent}
+                      fontFamily={monoFont}
+                      fontSize="9.5"
+                      fontWeight="700"
+                      letterSpacing="1.4"
+                    >
+                      HALFWAY
+                    </text>
+                  </g>
+                )}
+
+                <text
+                  x={padX}
+                  y={yCenter + hRowFont * 0.35}
+                  fill={isFastest ? theme.accent : theme.ink}
+                  fontFamily={monoFont}
+                  fontSize={split.isPartial ? Math.max(9.5, hRowFont * 0.85) : hRowFont}
+                  fontWeight={isFastest ? "700" : "500"}
+                >
+                  {split.label}
+                </text>
+
+                <rect
+                  x={hBarX}
+                  y={barY}
+                  width={barW}
+                  height={hBarH}
+                  rx={1.5}
+                  fill={isFastest ? theme.accent : `url(#bar-grad-y-${uid})`}
+                  mask={`url(#horiz-solid-mask-${uid})`}
+                  fillOpacity={split.isPartial ? 0.75 : 1}
+                />
+
+                {isFastest && barW < hBarMaxW - 72 && (
+                  <text
+                    x={hBarX + barW + 8}
+                    y={yCenter + hRowFont * 0.32}
+                    fill={theme.accent}
+                    fontFamily={monoFont}
+                    fontSize={Math.max(9, hRowFont * 0.75)}
+                    fontWeight="700"
+                    letterSpacing="1.4"
+                  >
+                    FASTEST
+                  </text>
+                )}
+
+                {config.showSplitPaces && (
+                  <text
+                    x={vbWidth - padX}
+                    y={yCenter + hRowFont * 0.35}
+                    textAnchor="end"
+                    fill={isFastest ? theme.accent : theme.ink}
+                    fontFamily={monoFont}
+                    fontSize={hRowFont}
+                    fontWeight={isFastest ? "700" : "500"}
+                  >
+                    {summary.hasTimestamps || finalTimeSec > 0
+                      ? formatPace(split.paceSecPerUnit)
+                      : "--:--"}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* FOOTER TELEMETRY */}
+          <line
+            x1={padX}
+            y1={hFooterTopY}
+            x2={vbWidth - padX}
+            y2={hFooterTopY}
+            stroke={theme.ink}
+            strokeWidth="2"
+          />
+
+          {[
+            {
+              label: "AVG PACE",
+              value:
+                summary.averagePaceSecPerUnit > 0
+                  ? `${formatPace(summary.averagePaceSecPerUnit)} /${summary.unit.toUpperCase()}`
+                  : "--:--",
+            },
+            {
+              label: "FASTEST / SLOWEST",
+              value:
+                fastestSplit && slowestSplit
+                  ? `${formatPace(fastestSplit.paceSecPerUnit)} · ${formatPace(slowestSplit.paceSecPerUnit)}`
+                  : "--:--",
+            },
+            {
+              label: "1ST / 2ND HALF",
+              value:
+                summary.firstHalfTimeSec !== null && summary.secondHalfTimeSec !== null
+                  ? `${formatDuration(summary.firstHalfTimeSec)} · ${formatDuration(summary.secondHalfTimeSec)}`
+                  : "--:--",
+            },
+            {
+              label: "SPLIT STRATEGY",
+              value: strategyLabel || "—",
+            },
+          ].map((stat, idx) => {
+            const col = contentW / 4;
+            const x = padX + idx * col;
+            return (
+              <g key={stat.label}>
+                <text
+                  x={x}
+                  y={hFooterTopY + 34}
+                  fill={theme.inkMuted}
+                  fontFamily={monoFont}
+                  fontSize="11"
+                  fontWeight="600"
+                  letterSpacing="1.6"
+                >
+                  {stat.label}
+                </text>
+                <text
+                  x={x}
+                  y={hFooterTopY + 68}
+                  fill={
+                    idx === 3 && summary.splitStrategy === "negative"
+                      ? theme.accent
+                      : theme.ink
+                  }
+                  fontFamily={displayFont}
+                  fontSize="28"
+                  fontWeight="700"
+                >
+                  {stat.value}
+                </text>
+              </g>
+            );
+          })}
+
+          <text
+            x={padX}
+            y={vbHeight - 44}
+            fill={theme.inkMuted}
+            fontFamily={monoFont}
+            fontSize="11"
+            letterSpacing="1.5"
+          >
+            {`SPLITPRESS ARCHIVAL EDITION  ·  ${size.label} (${size.dimensionsLabel})`}
+          </text>
+          <g transform={`translate(${vbWidth - padX - 36}, ${vbHeight - 64})`}>
+            <rect x="0" y="10" width="8" height="16" rx="1" fill={theme.ink} />
+            <rect x="12" y="4" width="8" height="22" rx="1" fill={theme.ink} />
+            <rect x="24" y="0" width="8" height="26" rx="1" fill={theme.accent} />
+          </g>
+        </g>
+      )}
     </svg>
   );
 }
