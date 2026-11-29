@@ -7,6 +7,8 @@ Drop a race activity export (`.fit`, `.tcx`, `.gpx`, or a Garmin Connect `.zip`)
 - **Live Preview**: https://splits-phi.vercel.app
 - **Repository**: https://github.com/mayorXBT/splits
 
+![SplitPress race splits poster builder](docs/splitpress-preview.png)
+
 ---
 
 ## Features
